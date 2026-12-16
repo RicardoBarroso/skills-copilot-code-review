@@ -6,28 +6,20 @@ from datetime import date
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Cookie, HTTPException
 from pydantic import BaseModel, Field
 
-from ..database import announcements_collection, teachers_collection
+from ..database import announcements_collection
+from .auth import require_session
 
 
 router = APIRouter(prefix="/announcements", tags=["announcements"])
 
 
 class AnnouncementInput(BaseModel):
-    message: str = Field(min_length=1)
+    message: str = Field(min_length=1, max_length=500)
     start_date: Optional[str] = None
     expiration_date: str
-
-
-def require_teacher(username: Optional[str]) -> Dict[str, Any]:
-    if not username:
-        raise HTTPException(status_code=401, detail="Authentication required")
-    teacher = teachers_collection.find_one({"_id": username})
-    if not teacher:
-        raise HTTPException(status_code=401, detail="Invalid teacher credentials")
-    return teacher
 
 
 def serialize(announcement: Dict[str, Any]) -> Dict[str, Any]:
@@ -43,6 +35,8 @@ def validate_dates(start_date: Optional[str], expiration_date: str) -> None:
     try:
         expiration = date.fromisoformat(expiration_date)
         start = date.fromisoformat(start_date) if start_date else None
+        if expiration.isoformat() != expiration_date or (start and start.isoformat() != start_date):
+            raise ValueError("Non-canonical date")
     except ValueError:
         raise HTTPException(status_code=422, detail="Dates must use YYYY-MM-DD format")
     if start and start > expiration:
@@ -52,11 +46,11 @@ def validate_dates(start_date: Optional[str], expiration_date: str) -> None:
 @router.get("", response_model=List[Dict[str, Any]])
 def get_announcements(
     manage: bool = False,
-    teacher_username: Optional[str] = Query(None),
+    school_session: Optional[str] = Cookie(None),
 ) -> List[Dict[str, Any]]:
     today = date.today().isoformat()
     if manage:
-        require_teacher(teacher_username)
+        require_session(school_session)
         announcements = announcements_collection.find({})
     else:
         announcements = announcements_collection.find({
@@ -71,9 +65,9 @@ def get_announcements(
 @router.post("", response_model=Dict[str, Any])
 def create_announcement(
     announcement: AnnouncementInput,
-    teacher_username: Optional[str] = Query(None),
+    school_session: Optional[str] = Cookie(None),
 ) -> Dict[str, Any]:
-    require_teacher(teacher_username)
+    require_session(school_session)
     validate_dates(announcement.start_date, announcement.expiration_date)
     item = {
         "_id": str(uuid4()),
@@ -91,9 +85,9 @@ def create_announcement(
 def update_announcement(
     announcement_id: str,
     announcement: AnnouncementInput,
-    teacher_username: Optional[str] = Query(None),
+    school_session: Optional[str] = Cookie(None),
 ) -> Dict[str, Any]:
-    require_teacher(teacher_username)
+    require_session(school_session)
     validate_dates(announcement.start_date, announcement.expiration_date)
     item = {
         "message": announcement.message.strip(),
@@ -111,9 +105,9 @@ def update_announcement(
 @router.delete("/{announcement_id}")
 def delete_announcement(
     announcement_id: str,
-    teacher_username: Optional[str] = Query(None),
+    school_session: Optional[str] = Cookie(None),
 ) -> Dict[str, str]:
-    require_teacher(teacher_username)
+    require_session(school_session)
     result = announcements_collection.delete_one({"_id": announcement_id})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Announcement not found")

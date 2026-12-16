@@ -4,7 +4,8 @@ MongoDB database configuration and setup for Mergington High School API
 
 from pymongo import MongoClient
 from argon2 import PasswordHasher, exceptions as argon2_exceptions
-from datetime import date, timedelta
+from calendar import monthrange
+from datetime import date
 
 # Connect to MongoDB
 client = MongoClient('mongodb://localhost:27017/')
@@ -12,6 +13,7 @@ db = client['mergington_high']
 activities_collection = db['activities']
 teachers_collection = db['teachers']
 announcements_collection = db['announcements']
+sessions_collection = db['sessions']
 
 # Methods
 
@@ -52,12 +54,13 @@ def init_database():
             teachers_collection.insert_one(
                 {"_id": teacher["username"], **teacher})
 
-    if announcements_collection.count_documents({}) == 0:
+    if "announcements" not in db.list_collection_names():
+        today = date.today()
         announcements_collection.insert_one({
             "_id": "registration-open",
             "message": "Activity registration is open until the end of the month.",
-            "start_date": date.today().isoformat(),
-            "expiration_date": (date.today() + timedelta(days=30)).isoformat()
+            "start_date": today.isoformat(),
+            "expiration_date": today.replace(day=monthrange(today.year, today.month)[1]).isoformat()
         })
 
 
