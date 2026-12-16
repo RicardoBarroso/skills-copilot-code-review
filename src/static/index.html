@@ -12,7 +12,7 @@
     />
   </head>
   <body>
-    <div id="announcement-banner" class="announcement-banner hidden"></div>
+    <div id="announcement-banner" class="announcement-banner hidden" role="status"></div>
     <header>
       <h1>Mergington High School</h1>
       <h2>Extracurricular Activities</h2>
@@ -139,10 +139,10 @@
     </div>
 
     <!-- Announcements Modal -->
-    <div id="announcements-modal" class="modal hidden">
+    <div id="announcements-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="announcements-title">
       <div class="modal-content announcements-modal-content">
-        <span class="close-announcements-modal">&times;</span>
-        <h3>Announcements</h3>
+        <button type="button" class="close-announcements-modal" aria-label="Close announcements">&times;</button>
+        <h3 id="announcements-title">Announcements</h3>
         <div id="announcement-list" class="announcement-list"></div>
         <form id="announcement-form" class="announcement-form">
           <input type="hidden" id="announcement-id" value="" />
@@ -165,7 +165,7 @@
             <button type="submit" id="announcement-submit">Add announcement</button>
           </div>
         </form>
-        <div id="announcement-manage-message" class="hidden message"></div>
+        <div id="announcement-manage-message" class="hidden message" role="status"></div>
       </div>
     </div>
 

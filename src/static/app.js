@@ -111,45 +111,28 @@ document.addEventListener("DOMContentLoaded", () => {
     fetchActivities();
   }
 
-  // Check if user is already logged in (from localStorage)
+  // Restore only a server-verified session.
   function checkAuthentication() {
-    const savedUser = localStorage.getItem("currentUser");
-    if (savedUser) {
-      try {
-        currentUser = JSON.parse(savedUser);
-        updateAuthUI();
-        // Verify the stored user with the server
-        validateUserSession(currentUser.username);
-      } catch (error) {
-        console.error("Error parsing saved user", error);
-        logout(); // Clear invalid data
-      }
-    }
-
-    // Set authentication class on body
+    localStorage.removeItem("currentUser");
     updateAuthBodyClass();
+    validateUserSession();
   }
 
   // Validate user session with the server
-  async function validateUserSession(username) {
+  async function validateUserSession() {
     try {
-      const response = await fetch(
-        `/auth/check-session?username=${encodeURIComponent(username)}`
-      );
+      const response = await fetch("/auth/check-session");
 
-      if (!response.ok) {
-        // Session invalid, log out
-        logout();
-        return;
-      }
+      if (response.status === 401) return;
+      if (!response.ok) throw new Error(`Session check failed (${response.status})`);
 
       // Session is valid, update user data
       const userData = await response.json();
       currentUser = userData;
-      localStorage.setItem("currentUser", JSON.stringify(userData));
       updateAuthUI();
     } catch (error) {
       console.error("Error validating session:", error);
+      showMessage("Unable to verify your session. Please try again.", "error");
     }
   }
 
@@ -206,7 +189,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
       // Login successful
       currentUser = data;
-      localStorage.setItem("currentUser", JSON.stringify(data));
       updateAuthUI();
       closeLoginModalHandler();
       showMessage(`Welcome, ${currentUser.display_name}!`, "success");
@@ -219,11 +201,18 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Logout function
-  function logout() {
-    currentUser = null;
-    localStorage.removeItem("currentUser");
-    updateAuthUI();
-    showMessage("You have been logged out.", "info");
+  async function logout() {
+    try {
+      const response = await fetch("/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error(`Logout failed (${response.status})`);
+      currentUser = null;
+      localStorage.removeItem("currentUser");
+      updateAuthUI();
+      showMessage("You have been logged out.", "info");
+    } catch (error) {
+      console.error("Error logging out:", error);
+      showMessage("Unable to log out. Please try again.", "error");
+    }
   }
 
   // Show message in login modal
@@ -273,7 +262,7 @@ document.addEventListener("DOMContentLoaded", () => {
   async function loadAnnouncements() {
     try {
       const response = await fetch("/announcements");
-      if (!response.ok) return;
+      if (!response.ok) throw new Error(`Announcement request failed (${response.status})`);
       const announcements = await response.json();
 
       announcementBanner.replaceChildren();
@@ -287,6 +276,7 @@ document.addEventListener("DOMContentLoaded", () => {
       announcementBanner.classList.remove("hidden");
     } catch (error) {
       console.error("Error loading announcements:", error);
+      showMessage("Unable to load announcements. Please try again later.", "error");
     }
   }
 
@@ -306,9 +296,7 @@ document.addEventListener("DOMContentLoaded", () => {
   async function loadManageAnnouncements() {
     if (!currentUser) return;
     try {
-      const response = await fetch(
-        `/announcements?manage=true&teacher_username=${encodeURIComponent(currentUser.username)}`
-      );
+      const response = await fetch("/announcements?manage=true");
       if (!response.ok) {
         showAnnouncementManageMessage("Could not load announcements.", "error");
         return;
@@ -381,6 +369,7 @@ document.addEventListener("DOMContentLoaded", () => {
     announcementManageMessage.classList.add("hidden");
     announcementsModal.classList.remove("hidden");
     announcementsModal.classList.add("show");
+    closeAnnouncementsModal.focus();
     loadManageAnnouncements();
   }
 
@@ -390,13 +379,15 @@ document.addEventListener("DOMContentLoaded", () => {
     setTimeout(() => {
       announcementsModal.classList.add("hidden");
       resetAnnouncementForm();
+      if (currentUser) announcementsButton.focus();
     }, 300);
   }
 
   async function deleteAnnouncement(id) {
+    if (!currentUser) return;
     try {
       const response = await fetch(
-        `/announcements/${encodeURIComponent(id)}?teacher_username=${encodeURIComponent(currentUser.username)}`,
+        `/announcements/${encodeURIComponent(id)}`,
         { method: "DELETE" }
       );
       const result = await response.json();
@@ -423,9 +414,7 @@ document.addEventListener("DOMContentLoaded", () => {
       expiration_date: announcementExpiration.value,
     };
     const id = announcementId.value;
-    const url = id
-      ? `/announcements/${encodeURIComponent(id)}?teacher_username=${encodeURIComponent(currentUser.username)}`
-      : `/announcements?teacher_username=${encodeURIComponent(currentUser.username)}`;
+    const url = id ? `/announcements/${encodeURIComponent(id)}` : "/announcements";
 
     try {
       const response = await fetch(url, {
@@ -435,7 +424,10 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       const result = await response.json();
       if (!response.ok) {
-        showAnnouncementManageMessage(result.detail || "Could not save announcement.", "error");
+        showAnnouncementManageMessage(
+          typeof result.detail === "string" ? result.detail : "Could not save announcement. Check the form and try again.",
+          "error"
+        );
         return;
       }
       showAnnouncementManageMessage(
@@ -456,6 +448,27 @@ document.addEventListener("DOMContentLoaded", () => {
   closeAnnouncementsModal.addEventListener("click", closeAnnouncementsModalHandler);
   window.addEventListener("click", (event) => {
     if (event.target === announcementsModal) closeAnnouncementsModalHandler();
+  });
+  window.addEventListener("keydown", (event) => {
+    const confirmation = document.getElementById("confirm-dialog");
+    if (!announcementsModal.classList.contains("show") ||
+        (confirmation && confirmation.classList.contains("show"))) return;
+    if (event.key === "Escape") {
+      closeAnnouncementsModalHandler();
+    } else if (event.key === "Tab") {
+      const focusable = [...announcementsModal.querySelectorAll("button:not(:disabled), input:not([type='hidden']):not(:disabled), textarea:not(:disabled)")]
+        .filter((element) => element.offsetParent !== null);
+      if (!announcementsModal.contains(document.activeElement)) {
+        event.preventDefault();
+        focusable[0].focus();
+      } else if (event.shiftKey && document.activeElement === focusable[0]) {
+        event.preventDefault();
+        focusable[focusable.length - 1].focus();
+      } else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) {
+        event.preventDefault();
+        focusable[0].focus();
+      }
+    }
   });
 
   // Show loading skeletons

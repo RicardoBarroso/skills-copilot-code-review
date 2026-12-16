@@ -667,11 +667,14 @@ footer {
 }
 
 .announcement-banner {
-  background-color: #4caf50;
+  background-color: var(--success);
   color: white;
   text-align: center;
   padding: 15px;
   font-weight: bold;
+  border-radius: 5px;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
 }
 
 #user-controls #announcements-button {
@@ -682,6 +685,21 @@ footer {
   max-width: 620px;
   max-height: 82vh;
   overflow-y: auto;
+}
+
+.close-announcements-modal {
+  border: 0;
+  background: transparent;
+  padding: 6px;
+}
+
+.close-announcements-modal:hover {
+  background: var(--border-light);
+}
+
+.announcements-modal-content h3 {
+  color: var(--primary);
+  padding-right: 32px;
 }
 
 .announcement-list {
@@ -704,6 +722,7 @@ footer {
 .announcement-item-message {
   margin-bottom: 8px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .announcement-item-dates {
@@ -743,4 +762,30 @@ footer {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+@media (max-width: 767px) {
+  #user-controls {
+    position: static;
+    margin-top: 10px;
+    max-width: 100%;
+  }
+
+  #user-status,
+  #user-info {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  #user-controls #announcements-button {
+    margin-right: 0;
+  }
+}
+
+@media (max-width: 420px) {
+  .announcement-date-fields {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
 }
